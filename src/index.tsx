@@ -5,14 +5,33 @@ import { Bindings, ImportRequest, SearchRequest } from './types';
 import { MicrosoftGraphService } from './services/microsoft-graph';
 import { EmailProcessor } from './services/email-processor';
 import { SearchEngine } from './services/search-engine';
+import { emailApiRoutes } from './api-endpoints';
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-// Enable CORS
-app.use('/api/*', cors());
+// In-Memory Import Progress Counter
+let currentImportProgress = {
+  processed: 0,
+  total: 0,
+  status: 'idle', // idle, importing, completed, error
+  lastUpdate: new Date().toISOString()
+};
+
+// Enable CORS with permissive settings for CustomGPT
+app.use('/api/*', cors({
+  origin: '*', // Allow all origins including ChatGPT
+  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  exposeHeaders: ['Content-Length', 'X-Total-Count'],
+  maxAge: 86400,
+  credentials: false // Important for cross-origin requests without credentials
+}));
 
 // Serve static files
 app.use('/static/*', serveStatic({ root: './public' }));
+
+// Mount email API routes
+app.route('/api/emails', emailApiRoutes);
 
 // Health check endpoint
 app.get('/api/health', async (c) => {
@@ -56,6 +75,11 @@ app.get('/api/folders', async (c) => {
   }
 });
 
+// Import progress endpoint
+app.get('/api/import-progress', (c) => {
+  return c.json(currentImportProgress);
+});
+
 // Token validation endpoint
 app.post('/api/auth/validate', async (c) => {
   const { env } = c;
@@ -77,11 +101,20 @@ app.post('/api/emails/import', async (c) => {
   const { env } = c;
   const request: ImportRequest = await c.req.json();
   
+  // Reset progress counter for new import
+  currentImportProgress = {
+    processed: 0,
+    total: 0,
+    status: 'importing',
+    lastUpdate: new Date().toISOString()
+  };
+  
   try {
     // Get token from request or environment
     const token = c.req.header('Authorization')?.replace('Bearer ', '') || env.MICROSOFT_TOKEN;
     
     if (!token) {
+      currentImportProgress.status = 'error';
       return c.json({ error: 'No token provided' }, 401);
     }
     
@@ -89,59 +122,82 @@ app.post('/api/emails/import', async (c) => {
     const graphService = new MicrosoftGraphService(token);
     const processor = new EmailProcessor(env.DB);
     
-    // Import emails in batches
+    // Get folders to import from (support both single and multi-folder)
+    const foldersToImport = request.folders || (request.folder ? [request.folder] : ['Inbox']);
+    
+    // Import emails in batches from all selected folders
     let totalImported = 0;
     let totalDuplicates = 0;
-    let nextLink = request.skipToken;
-    let hasMore = true;
+    let totalProcessed = 0;
     
     const allErrors = [];
     const startTime = Date.now();
-    const maxEmails = 1000; // Maximum emails to import in one operation
+    const maxEmailsPerFolder = Math.floor(1000 / foldersToImport.length); // Distribute limit across folders
     
-    while (hasMore && totalImported < maxEmails) {
-      try {
-        const { emails, nextLink: newNextLink } = await graphService.importEmails({
-          ...request,
-          limit: Math.min(50, maxEmails - totalImported),
-          skipToken: nextLink
-        });
-        
-        if (emails.length === 0) {
-          hasMore = false;
-          break;
+    // Process each selected folder
+    for (const folder of foldersToImport) {
+      let folderImported = 0;
+      let nextLink = null;  // Start fresh for each folder
+      let hasMore = true;
+      
+      console.log(`Importing from folder: ${folder}`);
+      
+      while (hasMore && folderImported < maxEmailsPerFolder) {
+        try {
+          const { emails, nextLink: newNextLink } = await graphService.importEmails({
+            ...request,
+            folder: folder,  // Override with current folder
+            limit: Math.min(50, maxEmailsPerFolder - folderImported),
+            skipToken: nextLink
+          });
+          
+          if (emails.length === 0) {
+            hasMore = false;
+            break;
+          }
+          
+          // Save emails to database
+          const { saved, duplicates } = await processor.saveEmails(emails);
+          
+          totalImported += saved;
+          totalDuplicates += duplicates;
+          folderImported += saved;
+          totalProcessed += saved + duplicates;
+          nextLink = newNextLink;
+          
+          // Update progress counter
+          currentImportProgress.processed = totalProcessed;
+          currentImportProgress.total = currentImportProgress.processed;
+          currentImportProgress.lastUpdate = new Date().toISOString();
+          
+          if (!nextLink) {
+            hasMore = false;
+          }
+          
+        } catch (error) {
+          console.error(`Batch import error in folder ${folder}:`, error);
+          allErrors.push(`${folder}: ${error.message}`);
+          hasMore = false; // Stop this folder on error, but continue with others
         }
-        
-        // Save emails to database
-        const { saved, duplicates } = await processor.saveEmails(emails);
-        
-        totalImported += saved;
-        totalDuplicates += duplicates;
-        nextLink = newNextLink;
-        
-        if (!nextLink) {
-          hasMore = false;
-        }
-        
-      } catch (error) {
-        console.error('Batch import error:', error);
-        allErrors.push(error.message);
-        hasMore = false; // Stop on error
       }
     }
     
     const duration = Date.now() - startTime;
     
-    // Update final progress status
-    await env.DB.prepare(`
-      UPDATE import_progress 
-      SET status = 'completed', 
-          processed = ?, 
-          imported = ?, 
-          duplicates = ?,
-          completed_at = datetime('now')
-      WHERE id = ?
-    `).bind(totalProcessed, totalImported, totalDuplicates, progressId).run();
+    // Try to update final progress status in DB (ignore if table doesn't exist)
+    try {
+      await env.DB.prepare(`
+        UPDATE import_progress 
+        SET status = 'completed', 
+            processed = ?, 
+            imported = ?, 
+            duplicates = ?,
+            completed_at = datetime('now')
+        WHERE id = (SELECT MAX(id) FROM import_progress)
+      `).bind(totalProcessed, totalImported, totalDuplicates).run();
+    } catch (e) {
+      console.log('Import progress table not available');
+    }
     
     // Try to save import history (ignore if table doesn't exist)
     try {
@@ -149,7 +205,7 @@ app.post('/api/emails/import', async (c) => {
         INSERT INTO import_history (import_type, folder, status, imported_emails, duplicates, errors, completed_at, error_log)
         VALUES ('on-demand', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
       `).bind(
-        request.folder || 'Inbox',
+        foldersToImport.join(', '),
         allErrors.length > 0 ? 'completed_with_errors' : 'completed',
         totalImported,
         totalDuplicates,
@@ -161,6 +217,10 @@ app.post('/api/emails/import', async (c) => {
       console.log('Import history table not available');
     }
     
+    // Mark import as completed
+    currentImportProgress.status = 'completed';
+    currentImportProgress.lastUpdate = new Date().toISOString();
+    
     return c.json({
       status: 'completed',
       imported: totalImported,
@@ -168,13 +228,14 @@ app.post('/api/emails/import', async (c) => {
       processed: totalProcessed,
       errors: allErrors.length,
       errorMessages: allErrors,
-      nextLink,
-      hasMore,
+      folders: foldersToImport,
       duration: `${duration}ms`
     });
     
   } catch (error) {
     console.error('Import error:', error);
+    currentImportProgress.status = 'error';
+    currentImportProgress.lastUpdate = new Date().toISOString();
     return c.json({ error: error.message }, 500);
   }
 });
@@ -216,6 +277,65 @@ app.post('/api/emails/query', async (c) => {
     });
   } catch (error) {
     console.error('Query error:', error);
+    return c.json({ error: error.message }, 500);
+  }
+});
+
+// Direct stats endpoint for CustomGPT (no auth required)
+app.get('/api/stats', async (c) => {
+  const { env } = c;
+  
+  try {
+    // Get total email count
+    const totalResult = await env.DB.prepare('SELECT COUNT(*) as total FROM emails').first();
+    
+    // Get basic statistics
+    const stats = await env.DB.prepare(`
+      SELECT 
+        COUNT(*) as total_emails,
+        SUM(CASE WHEN is_read = 0 THEN 1 ELSE 0 END) as unread_emails,
+        SUM(CASE WHEN has_attachments = 1 THEN 1 ELSE 0 END) as emails_with_attachments,
+        SUM(CASE WHEN importance = 'high' THEN 1 ELSE 0 END) as high_importance,
+        COUNT(DISTINCT from_email) as unique_senders,
+        COUNT(DISTINCT folder) as folder_count
+      FROM emails
+    `).first();
+    
+    // Get top senders
+    const topSenders = await env.DB.prepare(`
+      SELECT 
+        from_email as email,
+        from_name as name,
+        COUNT(*) as count
+      FROM emails
+      GROUP BY from_email, from_name
+      ORDER BY count DESC
+      LIMIT 5
+    `).all();
+    
+    // Get emails by folder
+    const byFolder = await env.DB.prepare(`
+      SELECT 
+        folder,
+        COUNT(*) as count
+      FROM emails
+      GROUP BY folder
+      ORDER BY count DESC
+    `).all();
+    
+    return c.json({
+      total_emails: stats?.total_emails || 0,
+      unread_emails: stats?.unread_emails || 0,
+      emails_with_attachments: stats?.emails_with_attachments || 0,
+      high_importance: stats?.high_importance || 0,
+      unique_senders: stats?.unique_senders || 0,
+      folder_count: stats?.folder_count || 0,
+      top_senders: topSenders?.results || [],
+      by_folder: byFolder?.results || [],
+      last_updated: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('Stats error:', error);
     return c.json({ error: error.message }, 500);
   }
 });
@@ -314,10 +434,77 @@ app.get('/', (c) => {
                 <div class="space-y-4">
                     <!-- Folder Selection -->
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Select Folder</label>
-                        <select id="folderSelect" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="">Loading folders...</option>
-                        </select>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                            <i class="fas fa-folder-open mr-1"></i>Select Folders
+                        </label>
+                        <div class="border rounded-lg p-3 bg-gray-50">
+                            <!-- Action Buttons -->
+                            <div class="flex gap-2 mb-3">
+                                <button onclick="selectAllFolders()" type="button"
+                                        class="px-3 py-1 text-sm bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition">
+                                    <i class="fas fa-check-square mr-1"></i>Select All
+                                </button>
+                                <button onclick="deselectAllFolders()" type="button"
+                                        class="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition">
+                                    <i class="fas fa-square mr-1"></i>Deselect All
+                                </button>
+                            </div>
+                            <!-- Checkbox List -->
+                            <div id="folderCheckboxes" class="space-y-2">
+                                <label class="flex items-center hover:bg-white p-2 rounded cursor-pointer">
+                                    <input type="checkbox" name="folders" value="Inbox" checked
+                                           class="mr-3 h-4 w-4 text-blue-600 rounded focus:ring-blue-500">
+                                    <span class="flex-1">
+                                        <i class="fas fa-inbox text-blue-500 mr-2"></i>Inbox
+                                    </span>
+                                    <span class="text-xs text-gray-500">(Primary)</span>
+                                </label>
+                                <label class="flex items-center hover:bg-white p-2 rounded cursor-pointer">
+                                    <input type="checkbox" name="folders" value="Archive" checked
+                                           class="mr-3 h-4 w-4 text-blue-600 rounded focus:ring-blue-500">
+                                    <span class="flex-1">
+                                        <i class="fas fa-archive text-green-500 mr-2"></i>Archive
+                                    </span>
+                                    <span class="text-xs text-gray-500">(Archived)</span>
+                                </label>
+                                <label class="flex items-center hover:bg-white p-2 rounded cursor-pointer">
+                                    <input type="checkbox" name="folders" value="SentItems"
+                                           class="mr-3 h-4 w-4 text-blue-600 rounded focus:ring-blue-500">
+                                    <span class="flex-1">
+                                        <i class="fas fa-paper-plane text-purple-500 mr-2"></i>Sent Items
+                                    </span>
+                                    <span class="text-xs text-gray-500">(Sent)</span>
+                                </label>
+                                <label class="flex items-center hover:bg-white p-2 rounded cursor-pointer">
+                                    <input type="checkbox" name="folders" value="Drafts"
+                                           class="mr-3 h-4 w-4 text-blue-600 rounded focus:ring-blue-500">
+                                    <span class="flex-1">
+                                        <i class="fas fa-file-alt text-orange-500 mr-2"></i>Drafts
+                                    </span>
+                                    <span class="text-xs text-gray-500">(Draft)</span>
+                                </label>
+                                <label class="flex items-center hover:bg-white p-2 rounded cursor-pointer">
+                                    <input type="checkbox" name="folders" value="DeletedItems"
+                                           class="mr-3 h-4 w-4 text-blue-600 rounded focus:ring-blue-500">
+                                    <span class="flex-1">
+                                        <i class="fas fa-trash text-red-500 mr-2"></i>Deleted Items
+                                    </span>
+                                    <span class="text-xs text-gray-500">(Trash)</span>
+                                </label>
+                                <label class="flex items-center hover:bg-white p-2 rounded cursor-pointer">
+                                    <input type="checkbox" name="folders" value="JunkEmail"
+                                           class="mr-3 h-4 w-4 text-blue-600 rounded focus:ring-blue-500">
+                                    <span class="flex-1">
+                                        <i class="fas fa-ban text-gray-500 mr-2"></i>Junk Email
+                                    </span>
+                                    <span class="text-xs text-gray-500">(Spam)</span>
+                                </label>
+                            </div>
+                            <div class="mt-3 text-xs text-gray-600 italic">
+                                <i class="fas fa-info-circle mr-1"></i>
+                                Select at least one folder for import
+                            </div>
+                        </div>
                     </div>
                     
                     <!-- Date Range Filter -->

@@ -3,6 +3,22 @@ let currentToken = null;
 let userEmail = null;
 let progressInterval = null;
 
+// Helper functions for folder selection
+function selectAllFolders() {
+    const checkboxes = document.querySelectorAll('input[name="folders"]');
+    checkboxes.forEach(cb => cb.checked = true);
+}
+
+function deselectAllFolders() {
+    const checkboxes = document.querySelectorAll('input[name="folders"]');
+    checkboxes.forEach(cb => cb.checked = false);
+}
+
+function getSelectedFolders() {
+    const checkboxes = document.querySelectorAll('input[name="folders"]:checked');
+    return Array.from(checkboxes).map(cb => cb.value);
+}
+
 // Check for token in localStorage on load
 window.addEventListener('DOMContentLoaded', () => {
     const savedToken = localStorage.getItem('microsoft_token');
@@ -71,45 +87,10 @@ async function validateToken() {
 }
 
 async function loadMailFolders() {
-    if (!currentToken) {
-        return;
-    }
-    
-    const folderSelect = document.getElementById('folderSelect');
-    folderSelect.innerHTML = '<option value="">Loading folders...</option>';
-    
-    try {
-        const response = await fetch('/api/folders', {
-            headers: {
-                'Authorization': `Bearer ${currentToken}`
-            }
-        });
-        
-        if (response.ok) {
-            const data = await response.json();
-            
-            folderSelect.innerHTML = '';
-            
-            // Add folders to dropdown
-            data.folders.value.forEach(folder => {
-                const option = document.createElement('option');
-                option.value = folder.id;
-                option.textContent = folder.displayName;
-                
-                // Select Inbox by default
-                if (folder.displayName === 'Inbox') {
-                    option.selected = true;
-                }
-                
-                folderSelect.appendChild(option);
-            });
-        } else {
-            folderSelect.innerHTML = '<option value="Inbox">Inbox</option>';
-            console.error('Failed to load folders');
-        }
-    } catch (error) {
-        console.error('Error loading folders:', error);
-        folderSelect.innerHTML = '<option value="Inbox">Inbox</option>';
+    // Since we now use static checkboxes, we just enable the import button
+    // The folder checkboxes are already in the HTML with default selections
+    if (currentToken) {
+        document.getElementById('importBtn').disabled = false;
     }
 }
 
@@ -119,12 +100,14 @@ async function importEmails() {
         return;
     }
     
-    const folder = document.getElementById('folderSelect').value;
+    // Get selected folders
+    const selectedFolders = getSelectedFolders();
     const fromDate = document.getElementById('fromDate').value;
     const toDate = document.getElementById('toDate').value;
     
-    if (!folder) {
-        alert('Please select a folder');
+    // Validate at least one folder is selected
+    if (selectedFolders.length === 0) {
+        alert('Please select at least one folder for import');
         return;
     }
     
@@ -174,7 +157,7 @@ async function importEmails() {
                 'Authorization': `Bearer ${currentToken}`
             },
             body: JSON.stringify({ 
-                folder, 
+                folders: selectedFolders,  // Now sending array of folders
                 startDate: fromDate ? new Date(fromDate).toISOString() : undefined,
                 endDate: toDate ? new Date(toDate + 'T23:59:59').toISOString() : undefined
             })

@@ -28,11 +28,6 @@ export class SearchEngine {
     // Full-text search if query provided
     if (request.query) {
       // Use FTS5 for full-text search
-      const ftsQuery = `
-        SELECT email_id FROM emails_fts 
-        WHERE emails_fts MATCH ?
-      `;
-      
       query = `
         SELECT 
           e.id, e.subject, e.body_preview, e.from_email, e.from_name,
@@ -40,7 +35,10 @@ export class SearchEngine {
           e.lead_status, e.requires_response, et.name as type_name
         FROM emails e
         LEFT JOIN email_types et ON e.type_id = et.id
-        WHERE e.id IN (${ftsQuery})
+        WHERE e.id IN (
+          SELECT email_id FROM emails_fts 
+          WHERE emails_fts MATCH ?
+        )
       `;
       params.push(this.prepareFTSQuery(request.query));
     }
@@ -120,12 +118,41 @@ export class SearchEngine {
     const results = await stmt.bind(...params).all();
 
     // Get total count for pagination
-    let countQuery = 'SELECT COUNT(*) as total FROM emails e LEFT JOIN email_types et ON e.type_id = et.id';
-    if (conditions.length > 0) {
-      countQuery += ' WHERE ' + conditions.join(' AND ');
+    let countQuery = '';
+    let countParams: any[] = [];
+    
+    if (request.query) {
+      // Count with FTS
+      countQuery = `
+        SELECT COUNT(*) as total 
+        FROM emails e 
+        LEFT JOIN email_types et ON e.type_id = et.id
+        WHERE e.id IN (
+          SELECT email_id FROM emails_fts 
+          WHERE emails_fts MATCH ?
+        )
+      `;
+      countParams.push(this.prepareFTSQuery(request.query));
+      
+      if (conditions.length > 0) {
+        countQuery += ' AND ' + conditions.join(' AND ');
+        // Add filter params - they start after the FTS param
+        // params structure when FTS: [fts_query, ...filter_params, limit, offset]
+        const filterParamsCount = conditions.length;
+        if (filterParamsCount > 0) {
+          countParams.push(...params.slice(1, 1 + filterParamsCount));
+        }
+      }
+    } else {
+      // Count without FTS
+      countQuery = 'SELECT COUNT(*) as total FROM emails e LEFT JOIN email_types et ON e.type_id = et.id';
+      if (conditions.length > 0) {
+        countQuery += ' WHERE ' + conditions.join(' AND ');
+      }
+      countParams = params.slice(0, -2); // Remove limit and offset
     }
+    
     const countStmt = this.db.prepare(countQuery);
-    const countParams = params.slice(0, -2); // Remove limit and offset
     const countResult = await countStmt.bind(...countParams).first() as any;
 
     return {

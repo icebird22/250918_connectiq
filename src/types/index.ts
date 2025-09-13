@@ -49,7 +49,8 @@ export interface Contact {
 }
 
 export interface ImportRequest {
-  folder?: string;
+  folder?: string;  // Kept for backward compatibility
+  folders?: string[];  // New: array of folders for multi-select
   limit?: number;
   skipToken?: string;
   startDate?: string;

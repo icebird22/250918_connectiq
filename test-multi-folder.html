@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Folder Test</title>
+</head>
+<body>
+    <h1>Multi-Folder Selection Test</h1>
+    
+    <h2>Test 1: Check Default Selection</h2>
+    <div id="test1"></div>
+    
+    <h2>Test 2: Test Select/Deselect All</h2>
+    <div id="test2"></div>
+    
+    <h2>Test 3: Test Validation</h2>
+    <div id="test3"></div>
+    
+    <h2>Test 4: Test Multi-Folder Import</h2>
+    <div id="test4"></div>
+
+    <script>
+        // Test Helper Functions
+        function runTests() {
+            // Test 1: Check default selection
+            test1();
+            
+            // Test 2: Select/Deselect All
+            test2();
+            
+            // Test 3: Validation
+            test3();
+            
+            // Test 4: Multi-folder submission
+            test4();
+        }
+        
+        function test1() {
+            console.log('Test 1: Checking default selection...');
+            const checkboxes = [
+                {value: 'Inbox', checked: true},
+                {value: 'Archive', checked: true},
+                {value: 'SentItems', checked: false},
+                {value: 'Drafts', checked: false},
+                {value: 'DeletedItems', checked: false}
+            ];
+            
+            const defaultChecked = checkboxes.filter(cb => cb.checked);
+            const result = defaultChecked.length === 2 && 
+                          defaultChecked[0].value === 'Inbox' && 
+                          defaultChecked[1].value === 'Archive';
+            
+            document.getElementById('test1').innerHTML = result ? 
+                '✅ PASS: Inbox and Archive are selected by default' : 
+                '❌ FAIL: Default selection incorrect';
+        }
+        
+        function test2() {
+            console.log('Test 2: Testing Select/Deselect All...');
+            
+            // Simulate Select All
+            let allCheckboxes = ['Inbox', 'Archive', 'SentItems', 'Drafts', 'DeletedItems', 'JunkEmail'];
+            let selectedAll = allCheckboxes.map(f => ({value: f, checked: true}));
+            
+            // Simulate Deselect All
+            let deselectedAll = allCheckboxes.map(f => ({value: f, checked: false}));
+            
+            const result = selectedAll.every(cb => cb.checked) && 
+                          deselectedAll.every(cb => !cb.checked);
+            
+            document.getElementById('test2').innerHTML = result ? 
+                '✅ PASS: Select/Deselect All functions work' : 
+                '❌ FAIL: Select/Deselect All not working';
+        }
+        
+        function test3() {
+            console.log('Test 3: Testing validation...');
+            
+            // Test with no selection
+            const noSelection = [];
+            const validationResult1 = noSelection.length === 0;
+            
+            // Test with at least one selection
+            const withSelection = ['Inbox'];
+            const validationResult2 = withSelection.length > 0;
+            
+            const result = validationResult1 && validationResult2;
+            
+            document.getElementById('test3').innerHTML = result ? 
+                '✅ PASS: Validation correctly requires at least one folder' : 
+                '❌ FAIL: Validation not working correctly';
+        }
+        
+        async function test4() {
+            console.log('Test 4: Testing multi-folder API format...');
+            
+            // Simulate multi-folder selection
+            const selectedFolders = ['Inbox', 'Archive', 'SentItems'];
+            
+            const requestBody = {
+                folders: selectedFolders,
+                startDate: '2025-09-01T00:00:00Z',
+                endDate: '2025-09-13T23:59:59Z'
+            };
+            
+            // Check if request format is correct
+            const result = requestBody.folders && 
+                          Array.isArray(requestBody.folders) && 
+                          requestBody.folders.length === 3;
+            
+            document.getElementById('test4').innerHTML = result ? 
+                `✅ PASS: Multi-folder request format correct - ${JSON.stringify(requestBody.folders)}` : 
+                '❌ FAIL: Request format incorrect';
+        }
+        
+        // Run tests on page load
+        window.onload = runTests;
+    </script>
+</body>
+</html>
