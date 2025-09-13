@@ -182,8 +182,15 @@ npm install
 # Apply migrations
 npx wrangler d1 migrations apply DB --local
 
+# Apply initial setup data
+npx wrangler d1 execute DB --local --file=sql/setup.sql
+npx wrangler d1 execute DB --local --file=sql/create-fts-triggers.sql
+
 # Start development server
 npm run dev:sandbox
+
+# Build for production
+npm run build
 
 # Deploy to production
 npm run deploy

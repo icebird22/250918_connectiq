@@ -1,26 +1,33 @@
-# prod
+# Build outputs
 dist/
+.wrangler/
 
-# dev
+# Dependencies
+node_modules/
 .yarn/
 !.yarn/releases
-.vscode/*
-!.vscode/launch.json
-!.vscode/*.code-snippets
-.idea/workspace.xml
-.idea/usage.statistics.xml
-.idea/shelf
 
-# deps
-node_modules/
-.wrangler
-
-# env
+# Environment and config
 .env
-.env.production
+.env.*
 .dev.vars
+*.local
 
-# logs
+# Test files
+test-*
+batch-*.sql
+mock-*.sql
+seed-*.sql
+*-test.*
+*.test.*
+
+# Reports and temporary docs
+*_REPORT.md
+GET_*.md
+TODO.md
+NOTES.md
+
+# Logs
 logs/
 *.log
 npm-debug.log*
@@ -29,5 +36,20 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# misc
+# IDE
+.vscode/*
+!.vscode/launch.json
+!.vscode/*.code-snippets
+.idea/
+*.swp
+*.swo
+
+# OS
 .DS_Store
+Thumbs.db
+
+# Backup files
+*.backup
+*.bak
+*.tmp
+*~
