@@ -1,0 +1,587 @@
+openapi: 3.1.0
+info:
+  title: ConnectIQ Email Search API - Development
+  description: Complete API for searching, analyzing and managing emails in ConnectIQ system (Dev Environment)
+  version: 2.0.0
+servers:
+  - url: https://dev.connectiq.pages.dev
+    description: Development server
+paths:
+  /api/health:
+    get:
+      operationId: healthCheck
+      summary: Health check endpoint
+      description: Check if the API and database are operational
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy, unhealthy]
+                  database:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+  /api/stats:
+    get:
+      operationId: getEmailStats
+      summary: Get email statistics
+      description: Returns comprehensive email statistics including totals, top senders, and folder distribution
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_emails:
+                    type: integer
+                  unread_emails:
+                    type: integer
+                  emails_with_attachments:
+                    type: integer
+                  high_importance:
+                    type: integer
+                  unique_senders:
+                    type: integer
+                  folder_count:
+                    type: integer
+                  top_senders:
+                    type: array
+                  by_folder:
+                    type: array
+                  last_updated:
+                    type: string
+                    format: date-time
+  /api/emails/search:
+    post:
+      operationId: searchEmails
+      summary: Search emails with advanced filters
+      description: Full-text search with filters for date, sender, attachments, and importance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  description: Search query for full-text search
+                limit:
+                  type: integer
+                  default: 50
+                  maximum: 100
+                offset:
+                  type: integer
+                  default: 0
+                sortBy:
+                  type: string
+                  enum: [date, relevance]
+                  default: date
+                sortOrder:
+                  type: string
+                  enum: [asc, desc]
+                  default: desc
+                filters:
+                  type: object
+                  properties:
+                    folder:
+                      type: string
+                    fromEmail:
+                      type: string
+                    hasAttachments:
+                      type: boolean
+                    importance:
+                      type: string
+                      enum: [low, normal, high]
+                    startDate:
+                      type: string
+                      format: date-time
+                    endDate:
+                      type: string
+                      format: date-time
+                    leadStatus:
+                      type: string
+                    requiresResponse:
+                      type: boolean
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  emails:
+                    type: array
+                    items:
+                      type: object
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  pageSize:
+                    type: integer
+                  totalPages:
+                    type: integer
+    get:
+      operationId: searchEmailsGET
+      summary: Search emails (GET method)
+      description: Search emails using URL query parameters
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: General search query
+        - name: from
+          in: query
+          schema:
+            type: string
+          description: Filter by sender email or name
+        - name: to
+          in: query
+          schema:
+            type: string
+          description: Filter by recipient
+        - name: subject
+          in: query
+          schema:
+            type: string
+          description: Filter by subject
+        - name: start_date
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: Start date filter
+        - name: end_date
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: End date filter
+        - name: has_attachments
+          in: query
+          schema:
+            type: boolean
+          description: Filter emails with attachments
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  emails:
+                    type: array
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+  /api/emails/query:
+    post:
+      operationId: naturalLanguageQuery
+      summary: Natural language email query
+      description: Search emails using natural language queries like "emails from last 3 months"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - query
+              properties:
+                query:
+                  type: string
+                  description: Natural language query
+                  example: "Show me all emails from John in the last week"
+      responses:
+        '200':
+          description: Query results with parsed request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  query:
+                    type: string
+                  parsedRequest:
+                    type: object
+                  results:
+                    type: object
+  /api/folders:
+    get:
+      operationId: getMailFolders
+      summary: Get mail folders
+      description: Retrieve list of available mail folders from Microsoft Graph
+      parameters:
+        - name: Authorization
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Bearer token for authentication
+      responses:
+        '200':
+          description: List of folders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  folders:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        displayName:
+                          type: string
+                        totalItemCount:
+                          type: integer
+                        unreadItemCount:
+                          type: integer
+  /api/import-progress:
+    get:
+      operationId: getImportProgress
+      summary: Get email import progress
+      description: Returns current import operation progress
+      responses:
+        '200':
+          description: Import progress status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  processed:
+                    type: integer
+                  total:
+                    type: integer
+                  status:
+                    type: string
+                    enum: [idle, importing, completed, error]
+                  lastUpdate:
+                    type: string
+                    format: date-time
+  /api/emails/{id}:
+    get:
+      operationId: getEmailById
+      summary: Get email by ID
+      description: Retrieve a specific email by its ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Email ID
+      responses:
+        '200':
+          description: Email details
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Email not found
+  /api/emails/stats:
+    get:
+      operationId: getEmailStatsByDays
+      summary: Get email statistics by date range
+      description: Returns email statistics for a specific number of days
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+          description: Number of days to include in statistics
+      responses:
+        '200':
+          description: Email statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_emails:
+                    type: integer
+                  unread_emails:
+                    type: integer
+                  emails_with_attachments:
+                    type: integer
+                  date_range:
+                    type: object
+                    properties:
+                      start:
+                        type: string
+                        format: date
+                      end:
+                        type: string
+                        format: date
+                  top_senders:
+                    type: array
+                  emails_by_folder:
+                    type: array
+                  emails_by_day:
+                    type: array
+  /api/emails/aggregate/by-sender:
+    get:
+      operationId: aggregateBySender
+      summary: Aggregate emails by sender
+      description: Get email counts grouped by sender
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Sender aggregation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  senders:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        from_email:
+                          type: string
+                        from_name:
+                          type: string
+                        email_count:
+                          type: integer
+                        last_email_date:
+                          type: string
+                          format: date-time
+  /api/emails/aggregate/by-date:
+    get:
+      operationId: aggregateByDate
+      summary: Aggregate emails by date
+      description: Get email counts grouped by date
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+      responses:
+        '200':
+          description: Date aggregation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dates:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                        email_count:
+                          type: integer
+                        with_attachments:
+                          type: integer
+  /api/emails/aggregate/by-domain:
+    get:
+      operationId: aggregateByDomain
+      summary: Aggregate emails by domain
+      description: Get email counts grouped by sender domain
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Domain aggregation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  domains:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        domain:
+                          type: string
+                        email_count:
+                          type: integer
+                        unique_senders:
+                          type: integer
+                        last_email_date:
+                          type: string
+                          format: date-time
+  /api/emails/threads/{conversationId}:
+    get:
+      operationId: getEmailThread
+      summary: Get email thread
+      description: Retrieve all emails in a conversation thread
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Conversation/Thread ID
+      responses:
+        '200':
+          description: Thread details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conversation_id:
+                    type: string
+                  subject:
+                    type: string
+                  participant_count:
+                    type: integer
+                  email_count:
+                    type: integer
+                  emails:
+                    type: array
+        '404':
+          description: Thread not found
+  /api/emails/import:
+    post:
+      operationId: importEmails
+      summary: Import emails from Microsoft Graph
+      description: Import emails from selected folders
+      parameters:
+        - name: Authorization
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Bearer token for Microsoft Graph
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                folders:
+                  type: array
+                  items:
+                    type: string
+                  description: List of folder names to import from
+                folder:
+                  type: string
+                  description: Single folder name (deprecated, use folders)
+                limit:
+                  type: integer
+                  default: 1000
+                  description: Maximum number of emails to import
+                batchSize:
+                  type: integer
+                  default: 50
+                  description: Batch size for processing
+                skipToken:
+                  type: string
+                  description: Pagination token for continuing import
+      responses:
+        '200':
+          description: Import results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  imported:
+                    type: integer
+                  duplicates:
+                    type: integer
+                  processed:
+                    type: integer
+                  errors:
+                    type: integer
+                  errorMessages:
+                    type: array
+                    items:
+                      type: string
+                  folders:
+                    type: array
+                    items:
+                      type: string
+                  duration:
+                    type: string
+  /api/auth/validate:
+    post:
+      operationId: validateToken
+      summary: Validate Microsoft Graph token
+      description: Check if a token is valid and get user info
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  description: Microsoft Graph access token
+      responses:
+        '200':
+          description: Token is valid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                  user:
+                    type: object
+        '401':
+          description: Token is invalid

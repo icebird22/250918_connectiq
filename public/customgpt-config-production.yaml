@@ -1,0 +1,384 @@
+openapi: 3.1.0
+info:
+  title: ConnectIQ Email Search API - Production
+  description: API for searching and analyzing emails in ConnectIQ system
+  version: 1.0.0
+servers:
+  - url: https://master.connectiq.pages.dev
+    description: Production server
+paths:
+  /api/stats:
+    get:
+      operationId: getEmailStats
+      summary: Get email statistics
+      description: Returns comprehensive email statistics including totals, top senders, and folder distribution
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_emails:
+                    type: integer
+                    description: Total number of emails in the system
+                  unread_emails:
+                    type: integer
+                    description: Number of unread emails
+                  emails_with_attachments:
+                    type: integer
+                    description: Number of emails with attachments
+                  high_importance:
+                    type: integer
+                    description: Number of high importance emails
+                  unique_senders:
+                    type: integer
+                    description: Number of unique email senders
+                  folder_count:
+                    type: integer
+                    description: Number of email folders
+                  top_senders:
+                    type: array
+                    description: List of top email senders
+                    items:
+                      type: object
+                      properties:
+                        email:
+                          type: string
+                        name:
+                          type: string
+                        count:
+                          type: integer
+                  by_folder:
+                    type: array
+                    description: Email count by folder
+                    items:
+                      type: object
+                      properties:
+                        folder:
+                          type: string
+                        count:
+                          type: integer
+                  last_updated:
+                    type: string
+                    format: date-time
+  
+  /api/emails/search:
+    post:
+      operationId: searchEmails
+      summary: Search emails with advanced filters
+      description: Full-text search with filters for date, sender, attachments, and importance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  description: Search query for full-text search
+                  example: "project meeting"
+                limit:
+                  type: integer
+                  default: 50
+                  maximum: 100
+                  description: Maximum number of results to return
+                offset:
+                  type: integer
+                  default: 0
+                  description: Number of results to skip for pagination
+                sortBy:
+                  type: string
+                  enum: [date, relevance]
+                  default: date
+                  description: Sort results by date or relevance
+                sortOrder:
+                  type: string
+                  enum: [asc, desc]
+                  default: desc
+                  description: Sort order ascending or descending
+                filters:
+                  type: object
+                  description: Optional filters to narrow search results
+                  properties:
+                    folder:
+                      type: string
+                      description: Filter by email folder
+                      example: "Inbox"
+                    fromEmail:
+                      type: string
+                      description: Filter by sender email address
+                      example: "john@example.com"
+                    hasAttachments:
+                      type: boolean
+                      description: Filter emails with/without attachments
+                    importance:
+                      type: string
+                      enum: [low, normal, high]
+                      description: Filter by email importance level
+                    startDate:
+                      type: string
+                      format: date-time
+                      description: Filter emails after this date
+                      example: "2024-01-01T00:00:00Z"
+                    endDate:
+                      type: string
+                      format: date-time
+                      description: Filter emails before this date
+                      example: "2024-12-31T23:59:59Z"
+                    leadStatus:
+                      type: string
+                      description: Filter by lead status
+                    requiresResponse:
+                      type: boolean
+                      description: Filter emails requiring response
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  emails:
+                    type: array
+                    description: List of matching emails
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        subject:
+                          type: string
+                        body_preview:
+                          type: string
+                        from_email:
+                          type: string
+                        from_name:
+                          type: string
+                        received_datetime:
+                          type: string
+                          format: date-time
+                        importance:
+                          type: string
+                        has_attachments:
+                          type: integer
+                        folder:
+                          type: string
+                  total:
+                    type: integer
+                    description: Total number of matching emails
+                  page:
+                    type: integer
+                    description: Current page number
+                  pageSize:
+                    type: integer
+                    description: Number of results per page
+                  totalPages:
+                    type: integer
+                    description: Total number of pages
+  
+  /api/emails/query:
+    post:
+      operationId: naturalLanguageQuery
+      summary: Natural language email query
+      description: Search emails using natural language queries like "emails from last 3 months"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - query
+              properties:
+                query:
+                  type: string
+                  description: Natural language query
+                  example: "Show me all emails from John in the last week"
+      responses:
+        '200':
+          description: Query results with parsed request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  query:
+                    type: string
+                    description: The original natural language query
+                  parsedRequest:
+                    type: object
+                    description: How the query was interpreted
+                    properties:
+                      query:
+                        type: string
+                      filters:
+                        type: object
+                  results:
+                    type: object
+                    description: Search results matching the query
+                    properties:
+                      emails:
+                        type: array
+                        items:
+                          type: object
+                      total:
+                        type: integer
+                      page:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      totalPages:
+                        type: integer
+  
+  /api/emails/{id}:
+    get:
+      operationId: getEmailById
+      summary: Get email by ID
+      description: Retrieve complete details of a specific email by its ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The unique identifier of the email
+          schema:
+            type: string
+            example: "AAMkADk5YTM3Y2ZjLTRlZjQtNDdhYS05YzEwLTc3MjZjNTU5MDUwOABGAAAAAADl1tGcc6cYSoQOZMmhL"
+      responses:
+        '200':
+          description: Email details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    description: Unique email identifier
+                  thread_id:
+                    type: string
+                    description: Thread/conversation ID
+                  folder:
+                    type: string
+                    description: Email folder location
+                  subject:
+                    type: string
+                    description: Email subject line
+                  body_preview:
+                    type: string
+                    description: Preview of email body
+                  body_text:
+                    type: string
+                    description: Full email body in plain text
+                  body_html:
+                    type: string
+                    description: Full email body in HTML format
+                  from_email:
+                    type: string
+                    description: Sender email address
+                  from_name:
+                    type: string
+                    description: Sender display name
+                  to_emails:
+                    type: string
+                    description: JSON array of recipient emails
+                  cc_emails:
+                    type: string
+                    description: JSON array of CC recipient emails
+                  importance:
+                    type: string
+                    description: Email importance level
+                  has_attachments:
+                    type: integer
+                    description: Whether email has attachments (0 or 1)
+                  attachments:
+                    type: string
+                    description: JSON array of attachment details
+                  is_read:
+                    type: integer
+                    description: Read status (0 or 1)
+                  is_flagged:
+                    type: integer
+                    description: Flagged status (0 or 1)
+                  is_draft:
+                    type: integer
+                    description: Draft status (0 or 1)
+                  received_datetime:
+                    type: string
+                    format: date-time
+                    description: When email was received
+                  sent_datetime:
+                    type: string
+                    format: date-time
+                    description: When email was sent
+                  categories_json:
+                    type: string
+                    description: JSON array of email categories
+        '404':
+          description: Email not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Email not found"
+  
+  /api/emails/aggregate/by-sender:
+    get:
+      operationId: aggregateBySender
+      summary: Get email statistics grouped by sender
+      description: Returns aggregated email counts and statistics for each sender
+      parameters:
+        - name: days
+          in: query
+          required: false
+          description: Number of days to look back (default 30)
+          schema:
+            type: integer
+            default: 30
+            example: 30
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of senders to return (default 20)
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+            example: 20
+      responses:
+        '200':
+          description: Sender statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  senders:
+                    type: array
+                    description: List of senders with email counts
+                    items:
+                      type: object
+                      properties:
+                        from_email:
+                          type: string
+                          description: Sender email address
+                          example: "john.doe@example.com"
+                        from_name:
+                          type: string
+                          description: Sender display name
+                          example: "John Doe"
+                        email_count:
+                          type: integer
+                          description: Number of emails from this sender
+                          example: 45
+                        last_email_date:
+                          type: string
+                          format: date-time
+                          description: Date of most recent email from sender
+                          example: "2024-01-15T14:30:00Z"
