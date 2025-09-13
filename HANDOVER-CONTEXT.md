@@ -20,9 +20,21 @@
 - **Deployment:** Wrangler CLI
 
 ## 📋 KI-Agent Regeln
-**Datei:** `/home/user/connectiq/KI-AGENT-RULES.md`
-- **Regel 11:** Nur echte, autorisierte Daten verwenden (keine Testdaten)
-- **Regel 13:** FRESH_DEPLOY_SIMPLE bei Schema-Änderungen (DB löschen & neu aufbauen)
+**Vollständige Details in:** `/home/user/connectiq/KI-AGENT-RULES.md`
+
+1. **Pausieren bei größeren Fehlern oder Unklarheiten** - PAUSE mit präziser Rückfrage
+2. **Automatisiere, statt nur zu erklären** - Direkte Ausführung bevorzugen
+3. **Wenn API-Key oder Credentials fehlen** - Immer Rückfrage stellen
+4. **Präzise Antworten & Outputs** - Machine-friendly Format
+5. **Explizite Fehlerlogs und Reproduzierbarkeit** - LOG mit allen Details
+6. **Sicherheits- und Berechtigungschecks** - SECURITY_WARN vor riskanten Aktionen
+7. **Fallback-Strategien & Timeouts** - Retry-Policy und Timeouts definieren
+8. **Kommunikation bei Annahmen** - ASSUMPTION markieren
+9. **Bevorzugtes Antwort-Vokabular** - Kurze, klare Tokens verwenden
+10. **Wenn mehrere Lösungswege existieren** - Max. 3 Optionen präsentieren
+11. **Nur echte, autorisierte Daten verwenden** ⚠️ - Keine Testdaten ohne Erlaubnis
+12. **DOCUMENT_AND_POSTMORTEM** - Jeden Schritt dokumentieren
+13. **Immer FRESH_DEPLOY_SIMPLE** ⚠️ - Bei Schema-Änderungen DB neu aufbauen
 
 ## 🔌 GPT Endpoints (5 implementiert)
 1. **GET /api/stats** - E-Mail-Statistiken
