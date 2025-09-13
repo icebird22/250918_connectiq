@@ -1,0 +1,113 @@
+openapi: 3.1.0
+info:
+  title: ConnectIQ Email Search API (Production)
+  description: API for searching and analyzing emails from Microsoft Graph
+  version: 1.0.0
+servers:
+  - url: https://master.connectiq.pages.dev
+    description: Production server
+paths:
+  /api/stats:
+    get:
+      operationId: getEmailStatistics
+      summary: Get email statistics
+      description: Returns overall email statistics including counts, folders, and top senders
+      responses:
+        '200':
+          description: Email statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_emails:
+                    type: integer
+                  unread_emails:
+                    type: integer
+                  emails_with_attachments:
+                    type: integer
+                  high_importance:
+                    type: integer
+                  unique_senders:
+                    type: integer
+                  folder_count:
+                    type: integer
+                  top_senders:
+                    type: array
+                  by_folder:
+                    type: array
+  
+  /api/emails/search:
+    post:
+      operationId: searchEmails
+      summary: Search emails with filters
+      description: Search emails using keywords and various filters
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  description: Search query text
+                limit:
+                  type: integer
+                  default: 50
+                  description: Maximum results to return
+                offset:
+                  type: integer
+                  default: 0
+                filters:
+                  type: object
+                  properties:
+                    folder:
+                      type: string
+                    fromEmail:
+                      type: string
+                    hasAttachments:
+                      type: boolean
+                    importance:
+                      type: string
+                      enum: [low, normal, high]
+                    startDate:
+                      type: string
+                      format: date-time
+                    endDate:
+                      type: string
+                      format: date-time
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  emails:
+                    type: array
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  pageSize:
+                    type: integer
+                  totalPages:
+                    type: integer
+
+  /api/emails/{id}:
+    get:
+      operationId: getEmailById
+      summary: Get email by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Email details
+        '404':
+          description: Email not found
